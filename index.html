@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Delivery KM</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Arial,sans-serif;background:#f3f4f6;color:#111827}
+main{max-width:520px;margin:auto;padding:24px 16px 40px}
+h1{margin:8px 0 4px;font-size:30px}.sub{color:#6b7280;margin-bottom:22px}
+.card{background:white;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 5px 20px #0000000d}
+label{display:block;font-weight:700;margin:12px 0 7px}input{width:100%;padding:14px;border:1px solid #d1d5db;border-radius:14px;font-size:18px}
+button{width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:800;background:#111827;color:white;margin-top:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#f9fafb;border-radius:16px;padding:14px}.stat small{display:block;color:#6b7280}.stat b{display:block;font-size:20px;margin-top:5px}
+.green{color:#16803c}.red{color:#b42318}.history{max-height:260px;overflow:auto}.row{display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:11px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>🏍️ Delivery KM</h1>
+<div class="sub">حسابکردنی خەرجی بەنزین و پارەی ماوە</div>
+
+<div class="card">
+<h3>📦 ئوردەرەکان</h3>
+<div class="grid">
+<div class="stat"><small>ئوردەری ئەمڕۆ</small><b id="todayOrders">0</b></div>
+<div class="stat"><small>km ـی ئەمڕۆ</small><b id="todayKm">0</b></div>
+<div class="stat"><small>خەرجی بەنزین</small><b id="todayFuel">0 د.ع</b></div>
+<div class="stat"><small>پارەی ماوە</small><b id="todayRemain">600,000 د.ع</b></div>
+</div>
+<div id="orders" class="history" style="margin-top:12px">هێشتا ئوردەرێک نییە.</div>
+</div>
+<div class="card">
+<label>موچەی مانگانە (دینار)</label>
+<input id="salary" type="number" value="600000">
+<label>نرخی ١ لیتر بەنزین</label>
+<input id="price" type="number" value="1200">
+<label>بەنزینی ئەمڕۆ (دینار)</label>
+<input id="fuel" type="number" placeholder="بۆ نموونە 5000">
+<label>کیلۆمەترەکانی ئەمڕۆ</label>
+<input id="km" type="number" step="0.1" placeholder="بۆ نموونە 80">
+<button onclick="startOrder()">🟢 دەستپێکردنی ئوردەر</button>
+<button onclick="finishOrder()" style="background:#16803c">🔴 تەواوکردنی ئوردەر</button>
+<div id="tracking" style="margin-top:12px;padding:12px;border-radius:14px;background:#f3f4f6;color:#374151">
+ئوردەرێک دەست پێ نەکراوە.
+</div>
+<button onclick="addDay()">➕ تۆمارکردنی ئەمڕۆ</button>
+</div>
+
+<div class="card">
+<div class="grid">
+<div class="stat"><small>کۆی کیلۆمەتر</small><b id="totalKm">0 km</b></div>
+<div class="stat"><small>کۆی بەنزین</small><b id="totalFuel">0 د.ع</b></div>
+<div class="stat"><small>کۆی لیتر</small><b id="liters">0 L</b></div>
+<div class="stat"><small>پارەی ماوە</small><b class="green" id="remaining">600,000 د.ع</b></div>
+</div>
+</div>
+
+<div class="card">
+<h3>📅 تۆمارەکان</h3>
+<div id="history" class="history">هێشتا هیچ ڕۆژێک تۆمار نەکراوە.</div>
+<button onclick="clearAll()" style="background:#e5e7eb;color:#111827">🗑️ سڕینەوەی هەموو تۆمارەکان</button>
+</div>
+</main>
+<script>
+const key="deliveryKM_v1";
+let data=JSON.parse(localStorage.getItem(key)||"[]");
+data=data.map(x=>{if(!x.dateOnly){const d=new Date(x.iso||Date.now());x.dateOnly=d.toLocaleDateString("ku-IQ");x.iso=x.iso||d.toISOString()}return x});
+let orderKm=0, lastPos=null, watchId=null, orderStarted=false;
+function fmt(n){return Math.round(n).toLocaleString("en-US")}
+function render(){
+ let salary=+document.getElementById("salary").value||600000;
+ let price=+document.getElementById("price").value||1200;
+ let km=data.reduce((a,x)=>a+x.km,0), fuel=data.reduce((a,x)=>a+x.fuel,0);
+ document.getElementById("totalKm").textContent=fmt(km)+" km";
+ document.getElementById("totalFuel").textContent=fmt(fuel)+" د.ع";
+ document.getElementById("liters").textContent=(fuel/price).toFixed(2)+" L";
+ document.getElementById("remaining").textContent=fmt(salary-fuel)+" د.ع";
+ let h=document.getElementById("history");
+ h.innerHTML=data.length?data.slice().reverse().map(x=>`<div class="row"><span>${x.date}<br>${x.km} km</span><b>${fmt(x.fuel)} د.ع</b></div>`).join(""):"هێشتا هیچ ڕۆژێک تۆمار نەکراوە.";
+}
+function addDay(){
+ let km=+document.getElementById("km").value, fuel=+document.getElementById("fuel").value;
+ if(!(km>=0)&&!(fuel>=0)) return alert("تکایە ژمارەکان بنووسە");
+ if(!(km>=0)||!(fuel>=0)) return alert("تکایە کیلۆمەتر و بەنزین هەردووکیان بنووسە");
+ data.push({date:new Date().toLocaleDateString("ku-IQ"),km,fuel});
+ localStorage.setItem(key,JSON.stringify(data));
+ document.getElementById("km").value="";document.getElementById("fuel").value="";
+ render();
+}
+function clearAll(){if(confirm("هەموو تۆمارەکان بسڕینەوە؟")){data=[];localStorage.removeItem(key);render()}}
+render();
+
+
+function renderStats(){
+ const salary=+document.getElementById("salary").value||600000;
+ const today=new Date().toLocaleDateString("ku-IQ");
+ const rows=data.filter(x=>x.dateOnly===today);
+ const km=rows.reduce((s,x)=>s+(+x.km||0),0);
+ const fuel=rows.reduce((s,x)=>s+(+x.fuel||0),0);
+ document.getElementById("todayOrders").textContent=rows.length;
+ document.getElementById("todayKm").textContent=km.toFixed(2)+" km";
+ document.getElementById("todayFuel").textContent=fmt(fuel)+" د.ع";
+ document.getElementById("todayRemain").textContent=fmt(salary-fuel)+" د.ع";
+ const h=document.getElementById("orders");
+ h.innerHTML=data.length ? data.slice().reverse().map(x=>`<div class="row"><span>📦 ${x.date}<br>${(+x.km||0).toFixed(2)} km</span><b>${fmt(+x.fuel||0)} د.ع</b></div>`).join("") : "هێشتا ئوردەرێک نییە.";
+}
+
+function startOrder(){
+  if(orderStarted) return alert("ئوردەرێک هەر ئێستا کراوەتەوە.");
+  if(!navigator.geolocation) return alert("GPS لەم ئامێرەدا بەردەست نییە.");
+  orderKm=0; lastPos=null; orderStarted=true;
+  document.getElementById("tracking").textContent="🟢 ئوردەر دەست پێکرد؛ GPS چالاکە و کیلۆمەتر دەژمێرێت...";
+  watchId=navigator.geolocation.watchPosition(pos=>{
+    const {latitude,longitude,accuracy}=pos.coords;
+    if(lastPos){
+      const d=distanceKm(lastPos.lat,lastPos.lon,latitude,longitude);
+      // Ignore obvious GPS jumps/noise
+      if(d>0 && d<0.5) orderKm+=d;
+    }
+    lastPos={lat:latitude,lon:longitude};
+    document.getElementById("tracking").innerHTML=`🟢 لەسەر ئوردەر<br><b>${orderKm.toFixed(2)} km</b> — وردی GPS: ${Math.round(accuracy)} m`;
+  },err=>{
+    document.getElementById("tracking").textContent="⚠️ GPS ڕێگەی پێ نەدراوە یان سیگناڵی لاوازە.";
+  },{enableHighAccuracy:true,maximumAge:1000,timeout:10000});
+}
+function finishOrder(){
+ if(!orderStarted) return alert("هیچ ئوردەرێک دەست پێ نەکراوە.");
+ if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+ orderStarted=false; watchId=null; lastPos=null;
+ const d=new Date();
+ const fuelForOrder=0;
+ data.push({date:d.toLocaleString("ku-IQ"),dateOnly:d.toLocaleDateString("ku-IQ"),iso:d.toISOString(),km:+orderKm.toFixed(2),fuel:fuelForOrder,order:true});
+ localStorage.setItem(key,JSON.stringify(data));
+ document.getElementById("tracking").innerHTML=`✅ ئوردەر تەواو بوو: <b>${orderKm.toFixed(2)} km</b><br>تۆمار کرا.`;
+ renderStats();
+}
+function distanceKm(lat1,lon1,lat2,lon2){
+  const R=6371, rad=Math.PI/180;
+  const dLat=(lat2-lat1)*rad, dLon=(lon2-lon1)*rad;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*rad)*Math.cos(lat2*rad)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+
+</script>
+</body>
+</html>
